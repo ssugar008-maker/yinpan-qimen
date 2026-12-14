@@ -38,9 +38,32 @@ assert.equal(upstream.body.model, ASTRA);
 assert.equal(upstream.body.reasoning.effort, 'max');
 assert.equal(upstream.body.store, false);
 assert.match(upstream.body.input.at(-1).content, /追問/);
+const chart = { palaces: [] };
+const qimen = { task: 'qimenChat', ask: { qtype: '求財', chart: {} }, question: '如何做？' };
+const feng = { task: 'xkChat', chart, question: '如何佈局？' };
+const cases = [
+  [sample, '800–1,500'],
+  [{ ...sample, question: '有何建議？' }, '800–1,500'],
+  [{ task: 'xkOverall', chart }, '1,800–3,000'],
+  [{ task: 'xkCompare', compare: { chartA: chart, chartB: chart } }, '1,500–2,500'],
+  [{ ...qimen, chatDetail: '簡潔' }, '150–300'],
+  [{ ...qimen, chatDetail: '適中' }, '600–1,200'],
+  [{ ...qimen, chatDetail: '詳細' }, '1,500–3,000', '用神落宮'],
+  [{ ...feng, chatDetail: '詳細' }, '1,500–3,000', '跨山取捨'],
+];
+for (const [payload, target, focus] of cases) {
+  await aiInterpret(payload);
+  const prompt = upstream.body.input.map(m => m.content).join(' ');
+  assert.ok(prompt.includes(target), payload.task || 'single palace');
+  assert.doesNotMatch(prompt, /[0-9]+ 字內/);
+  if (focus) {
+    assert.ok(prompt.includes(focus));
+    assert.doesNotMatch(upstream.body.instructions, /不是寫報告/);
+  }
+}
 setAiModelId('deepseek-v4-flash');
 assert.notEqual(getAiModelId(), ASTRA);
 for (let i = 0; i < 5; i++) assert.equal((await request(sample)).status, 403);
 assert.equal((await request(sample)).status, 429);
-assert.equal(calls, 1);
+assert.equal(calls, 1 + cases.length);
 console.log('Astra PIN, lock, throttling, analysis, follow-up, usage: passed');

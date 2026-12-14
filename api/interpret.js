@@ -200,7 +200,7 @@ function indoorChatBlock(indoor) {
 function xkChatPrompt(d, opts = {}) {
   const { chart, star24, indoor } = d;
   const style = CHAT_STYLE[opts.style] || CHAT_STYLE['白話'];
-  const detail = CHAT_DETAIL[opts.detail] || CHAT_DETAIL['適中'];
+  const detail = opts.detailRule;
   let head = xkHead(chart, '整體'); // 玄空全盤（九宮山向運星＋組合吉凶）
   if (star24 && Array.isArray(star24.stars) && star24.stars.length) {
     const s24lines = star24.stars.map((s) => `${s.mountain}山（${s.dir}・${s.palace}宮屬${s.palaceWx}）：${s.star}（${s.ji}${s.wx ? `・屬${s.wx}` : ''}・${s.group}組）— ${s.governs}`).join('\n');
@@ -220,7 +220,7 @@ ${indoorB ? `${indoorB}\n\n` : ''}${XK_WX_REF}
 - 客人問「邊個山好／放邊度」，要具體指出山名（如「卯山」「乙山」）同埋該山嘅星曜點解啱；問「用咩色／咩料」，按五行對應（生旺、洩煞、通關、剋制）推薦具體顏色同材質。
 - 若房間跨幾個山，要比較嗰幾個山嘅星曜吉凶五行同佔比，話邊個山最啱放乜（例如雪櫃屬水、電器屬火，要配合該山星曜五行）；佔比大嘅山影響最大。
 - 流年飛星嘅運用：本盤已附今年流年星。**按客人條問題決定使唔使流年**——客人問到時間性問題（今年運勢、邊年好、幾時應事、流年點樣、最近點樣）先重點加入流年飛星分析；一般佈局、顏色、材質、擺位、房間用途、化解催旺等問題，就以本命盤（山向運星）＋二十四天星為主，流年只輕輕帶過或唔提，唔好吓吓都講流年。
-- 不要列「1.2.3.」報告式分點；像對話一樣自然分段，可用「- 」列重點。
+- ${opts.structured ? '用小標題分段，必要時列點比較方案。' : '不要列「1.2.3.」報告式分點；像對話一樣自然分段，可用「- 」列重點。'}
 - 若客人問題同呢間屋嘅風水無關，親切回應並引導返正題。`;
 }
 
@@ -371,9 +371,30 @@ const CHAT_DETAIL = {
   詳細: '詳細講解：結論、用神落宮、宮宮生剋與四害強弱、空亡轉宮、應期逐層講清楚，可分段，500 字內。',
 };
 // 奇門：AI 對話（問事時間起盤，對話口吻；分析資料與問事解讀同一口徑）
+function chatDetailRule(astra, task, level) {
+  if (!astra) return CHAT_DETAIL[level] || CHAT_DETAIL['適中'];
+  if (level === '簡潔') return '約 150–300 字，直接給結論、關鍵依據及下一步。';
+  if (level !== '詳細') return '約 600–1,200 字，先講結論，再解釋主要依據、限制及可行建議。';
+  const focus = task === 'xkChat'
+    ? '結合山向運星、二十四天星與實際房間佈局，解釋跨山取捨。按問題提供位置、顏色、材質和不可搬動時的替代方案，區分長期與流年建議。'
+    : '逐層解釋用神落宮、宮宮生剋、四害強弱、空亡轉宮及應期，對照有利和不利訊號，說明哪些條件會改變結論。';
+  return `複雜問題以 1,500–3,000 字為目標，可按需要延伸。${focus}逐項回應問題，按優先次序提出建議。只引用已提供的資料，資料不足要註明，簡單問題不必湊字數。`;
+}
+
+// Replace only the final template length instruction, leaving user content intact.
+function astraReport(prompt, task, followUp) {
+  const target = task === 'xkOverall' ? '1,800–3,000'
+    : task === 'xkCompare' ? '1,500–2,500'
+    : task === 'qimenAsk' || task === 'indoorLayout' ? '1,200–2,200'
+    : '800–1,500';
+  const guidance = followUp ? '以上為原盤背景，篇幅以本次追問為準。'
+    : `目標 ${target} 字。逐項解釋盤面依據、不同判斷的取捨及具體建議，資料不足時說明限制，不必重複湊字。`;
+  return prompt.replace(/整體 [0-9]+ 字內[，。][^。\n]*。?\s*$/u, guidance);
+}
+
 function qimenChatPrompt(d, opts = {}) {
   const style = CHAT_STYLE[opts.style] || CHAT_STYLE['白話'];
-  const detail = CHAT_DETAIL[opts.detail] || CHAT_DETAIL['適中'];
+  const detail = opts.detailRule;
   const guide = ASK_GUIDE[d.qtype] ? `\n【類別指引】${ASK_GUIDE[d.qtype]}\n` : '';
   return `你正在以奇門遁甲師傅身分與客人對話。以下是於問事時刻所起的陰盤奇門時盤，以及已按規則算好的分析資料（用神取用、宮宮關係、空亡轉宮、應期等，請直接引用，勿自行發明）：
 ${guide}
@@ -383,7 +404,7 @@ ${qimenAskFacts(d)}
 - 語氣：${style}
 - 詳略：${detail}
 - 像真人師傅與客人面談：先直接回答重點（吉凶／可否／如何），再說明依據（用神落宮、生剋四害、空亡轉宮、應期）。
-- 不要列點、不要分「1.2.3.」、不要重複盤面資料；像對話一樣自然分段。
+- ${opts.structured ? '用小標題分段，必要時列點比較方案。' : '不要列點、不要分「1.2.3.」、不要重複盤面資料；像對話一樣自然分段。'}
 - 若客人的問題與問事無關，親切回應並引導回正題。`;
 }
 
@@ -613,6 +634,11 @@ export default async function handler(req, res) {
     return;
   }
 
+  const chatOptions = {
+    style: chatStyle,
+    detailRule: chatDetailRule(astra, task, chatDetail),
+    structured: astra && chatDetail === '詳細',
+  };
   let prompt;
   if (task === 'indoorLayout') {
     const ind = payload && payload.indoor;
@@ -621,13 +647,13 @@ export default async function handler(req, res) {
   } else if (task === 'toStdChinese') {
     const txt = (chart && chart.text) || (payload && payload.text) || '';
     if (!String(txt).trim()) { res.status(400).json({ error: '缺少文字' }); return; }
-    prompt = stdChinesePrompt(String(txt).slice(0, 3000));
+    prompt = stdChinesePrompt(String(txt).slice(0, astra ? 6000 : 3000));
   } else if (task === 'qimenClassify') {
     if (!question || !String(question).trim()) { res.status(400).json({ error: '缺少問題' }); return; }
     prompt = qimenClassifyPrompt(String(question).slice(0, 500), followups);
   } else if (task === 'qimenChat') {
     if (!ask || !ask.qtype || !ask.chart) { res.status(400).json({ error: '缺少問事資料' }); return; }
-    prompt = qimenChatPrompt(ask, { style: chatStyle, detail: chatDetail });
+    prompt = qimenChatPrompt(ask, chatOptions);
   } else if (task === 'star24') {
     if (!chart || !Array.isArray(chart.stars) || !chart.stars.length) { res.status(400).json({ error: '缺少二十四天星資料' }); return; }
     if (theme === '自訂' && !(custom && String(custom).trim())) { res.status(400).json({ error: '請輸入想問的問題' }); return; }
@@ -650,7 +676,7 @@ export default async function handler(req, res) {
     prompt = qimenFindPrompt(find);
   } else if (task === 'xkChat') {
     if (!chart || !Array.isArray(chart.palaces)) { res.status(400).json({ error: '缺少玄空盤資料' }); return; }
-    prompt = xkChatPrompt({ chart, star24, indoor }, { style: chatStyle, detail: chatDetail });
+    prompt = xkChatPrompt({ chart, star24, indoor }, chatOptions);
   } else if (task === 'xkOverall' || task === 'xkPalace') {
     if (!chart || !Array.isArray(chart.palaces)) { res.status(400).json({ error: '缺少玄空盤資料' }); return; }
     if (task === 'xkPalace' && !palace) { res.status(400).json({ error: '缺少玄空宮位資料' }); return; }
@@ -667,21 +693,23 @@ export default async function handler(req, res) {
   const isClassify = task === 'qimenClassify';
   const isTranslate = task === 'toStdChinese';
   const followQ = question && String(question).trim() ? String(question).trim().slice(0, 500) : '';
+  if (astra && !isChat && !isClassify && !isTranslate) prompt = astraReport(prompt, task, followQ);
   const history = (Array.isArray(followups) ? followups : [])
     .filter((f) => f && typeof f.q === 'string' && typeof f.a === 'string')
     .slice(-12)
-    .flatMap((f) => [{ role: 'user', content: f.q.slice(0, 2000) }, { role: 'assistant', content: f.a.slice(0, 3000) }]);
-  const sysContent = isChat
+    .flatMap((f) => [{ role: 'user', content: f.q.slice(0, 2000) }, { role: 'assistant', content: f.a.slice(0, astra ? 6000 : 3000) }]);
+  const sysContent = isChat && !chatOptions.structured
     ? `${SYS}你現在正以對話方式與客人傾談（不是寫報告），回答要自然、親切、口語。`
     : SYS;
   const messages = [{ role: 'system', content: sysContent }, { role: 'user', content: prompt }, ...history];
   if (followQ && !isClassify) {
-    const detailRule = CHAT_DETAIL[chatDetail] || CHAT_DETAIL['適中'];
+    const detailRule = chatOptions.detailRule;
+    const followRule = astra ? '以 800–1,500 字為參考，解釋相關盤面依據、條件和可行方案。簡單問題可短答。' : '答案具體簡潔，260 字內。';
     messages.push({
       role: 'user',
       content: isChat
         ? `客人問：「${followQ}」。請承接上文直接回答（語氣與詳略照上方要求：${detailRule}不必重複盤面資料）。`
-        : `以上是本盤先前的問答。使用者追問：「${followQ}」。請承接上文直接回答，不必重複盤面資料；答案具體簡潔，260 字內。`,
+        : `以上是本盤先前的問答。使用者追問：「${followQ}」。請承接上文直接回答，不必重複盤面資料；${followRule}`,
     });
   }
 

@@ -167,7 +167,9 @@ function MonthsPanel() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const rows = useMemo(() => branchMonths(year), [year]);
-  const lunarRows = useMemo(() => lunarMonths(year), [year]);
+  const currentLunarYear = Solar.fromDate(now).getLunar().getYear();
+  const [lunarYear, setLunarYear] = useState(currentLunarYear);
+  const lunarRows = useMemo(() => lunarMonths(lunarYear), [lunarYear]);
   const pad = (n) => String(n).padStart(2, '0');
   const nowStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:00`;
   const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -176,9 +178,9 @@ function MonthsPanel() {
       <div className="panel-head">月份時間（節氣月）</div>
       <div className="panel-body">
         <div className="year-picker">
-          <button type="button" onClick={() => setYear(year - 1)}>‹</button>
+          <button type="button" onClick={() => { setYear(year - 1); setLunarYear(year - 1); }}>‹</button>
           <span className="year-label">{year} 年</span>
-          <button type="button" onClick={() => setYear(year + 1)}>›</button>
+          <button type="button" onClick={() => { setYear(year + 1); setLunarYear(year + 1); }}>›</button>
         </div>
         <table className="month-table">
           <thead><tr><th>月份</th><th>起節</th><th>開始（國曆）</th><th>結束（國曆）</th></tr></thead>
@@ -197,24 +199,26 @@ function MonthsPanel() {
         <div className="month-note">說明：命理月份以「節」為界（非農曆初一、亦非國曆初一）。如寅月由立春起、卯月由驚蟄起、子月由大雪起、丑月由小寒起。跨年的子月／丑月已標示其國曆起訖。</div>
 
         <div className="panel-head" style={{ marginTop: 18 }}>農曆月大小（大月30天／小月29天）</div>
-        <table className="month-table">
-          <thead><tr><th>農曆月</th><th>大／小</th><th>天數</th><th>初一（國曆）</th><th>月底（國曆）</th></tr></thead>
-          <tbody>
-            {lunarRows.map((r) => {
-              const cur = todayStr >= r.start && todayStr <= r.end;
-              return (
-                <tr key={r.name} className={cur ? 'cur-month' : ''}>
-                  <td className="m-branch">{r.name}{cur ? '（今）' : ''}</td>
-                  <td><span className={r.big ? 'moon-big' : 'moon-small'}>{r.big ? '大月' : '小月'}</span></td>
-                  <td>{r.dayCount} 天</td>
-                  <td>{r.start.slice(5)}</td>
-                  <td>{r.end.slice(5)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <div className="month-note">說明：此為農曆（陰曆）月份的大小月——大月 30 天、小月 29 天；閏月亦會列出。與上方以「節」為界的命理月份不同。</div>
+        <div className="year-picker">
+          <button type="button" aria-label="上一農曆年" onClick={() => setLunarYear(lunarYear - 1)}>‹</button>
+          <span className="year-label">農曆 {lunarYear} 年</span>
+          <button type="button" aria-label="下一農曆年" onClick={() => setLunarYear(lunarYear + 1)}>›</button>
+        </div>
+        <ul className="lunar-grid" aria-label={`農曆 ${lunarYear} 年月曆`}>
+          {lunarRows.map(r => {
+            const current = todayStr >= r.start && todayStr <= r.end;
+            return (
+              <li key={r.start} aria-current={current ? 'date' : undefined}>
+                <strong>{r.name}{current && <small>本月</small>}</strong>
+                <span className={r.big ? 'moon-big' : 'moon-small'}>{r.big ? '大月' : '小月'} · {r.dayCount}天</span>
+                <span className="lunar-dates">
+                  <time dateTime={r.start}>{r.start.slice(5).replace('-', '/')}</time> – <time dateTime={r.end}>{r.end.slice(5).replace('-', '/')}</time>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="month-note">每格顯示農曆初一至月底對應的國曆日期（月／日），閏月另列。</div>
       </div>
     </div>
   );

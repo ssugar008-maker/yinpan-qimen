@@ -180,7 +180,7 @@ export default function QChat() {
     });
     // 雲端 upsert（按對話 id 更新或加入；盤卡唔上存，由時間重排）
     const chartMsg = list.find((m) => m.role === 'chart');
-    const messages = list.filter((m) => m.role !== 'chart').slice(-40).map((m) => ({ role: m.role, text: String(m.text || '').slice(0, 800), std: m.std, showStd: m.showStd }));
+    const messages = list.filter((m) => m.role !== 'chart').slice(-40).map((m) => ({ role: m.role, text: String(m.text || '').slice(0, m.role === 'user' ? 800 : 6000), std: m.std, showStd: m.showStd }));
     const firstQ = (list.find((m) => m.role === 'user') || {}).text || '';
     fetch('/api/library', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

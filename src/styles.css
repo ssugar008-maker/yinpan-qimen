@@ -835,8 +835,17 @@ details.collapsible .form { background: transparent; border: none; padding: 0; m
 .month-table th { background: #f3eddd; color: var(--accent); font-weight: 700; }
 .month-table .m-branch { font-weight: 700; }
 .month-table tr.cur-month td { background: #eaf4ea; color: var(--green); font-weight: 700; }
-.moon-big { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #eaf4ea; color: var(--green); font-weight: 700; font-size: 12px; }
-.moon-small { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #fdf0e6; color: #b8860b; font-weight: 700; font-size: 12px; }
+.lunar-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
+.lunar-grid li { display: grid; justify-items: center; gap: 6px; padding: 10px 0; border: 1px solid var(--line); border-radius: 10px; background: #fffdf9; }
+.lunar-grid strong { display: flex; align-items: center; gap: 4px; font-size: 16px; }
+.lunar-grid [aria-current] { background: #fff3d6; border-color: #906121; box-shadow: inset 0 0 0 1px #906121; }
+.lunar-grid small { background: #79501a; color: white; font-size: 11px; border-radius: 4px; padding: 2px 4px; }
+.moon-big, .moon-small { padding: 2px 6px; border-radius: 6px; font-weight: 700; font-size: 14px; }
+.moon-big { background: #e3f2e7; color: #20603b; }
+.moon-small { background: #fce9dd; color: #934516; }
+.lunar-dates { font-size: 12px; color: #685f54; font-variant-numeric: tabular-nums; }
+@media (max-width: 540px) { .lunar-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; } }
+@media (max-width: 360px) { .lunar-grid { grid-template-columns: repeat(2, 1fr); } }
 .month-note { margin-top: 12px; font-size: 12px; color: #8a8073; line-height: 1.7; }
 
 /* ── 九宮飛星 ── */
