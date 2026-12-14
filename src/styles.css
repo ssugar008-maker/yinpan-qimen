@@ -450,7 +450,10 @@ body {
 }
 .ai-hist-theme { font-size: 10px; font-weight: 700; color: #fff; background: #9a86c0; padding: 1px 7px; border-radius: 9px; margin-left: 6px; }
 /* AI 模型切換 */
-.model-toggle { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 6px 0 2px; }
+.astra-lock { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 8px auto; color: #675234; font-size: 12px; }
+.astra-lock input { width: 9em; padding: 6px; border: 1px solid #bca783; border-radius: 6px; font-size: 16px; }
+.astra-lock [role="alert"] { flex-basis: 100%; text-align: center; color: #992d22; }
+.model-toggle { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin: 6px 0 2px; }
 .model-toggle-label { font-size: 11px; color: #6a5f4f; font-weight: 600; margin-right: 2px; }
 .model-opt {
   font-size: 12px; padding: 3px 12px; border-radius: 13px; border: 1px solid var(--line);

@@ -1,3 +1,4 @@
+import { ASTRA, authorizeAstra, askAstra } from '../lib/astra.js';
 // Vercel Serverless Function：奇門遁甲 / 玄空飛星 AI 解讀
 // 前端 POST 結構化資料，此函式依 task 組 prompt 呼叫 OpenAI 相容 API（預設 DeepSeek）。
 // API key 只存在伺服器端（Vercel 環境變數），不下行到前端。
@@ -561,19 +562,22 @@ function readFloorplanPrompt() {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method Not Allowed' }); return; }
-  const apiKeyRaw = process.env.AI_API_KEY || process.env.DEEPSEEK_API_KEY || process.env.Qimen;
-  const apiKey = apiKeyRaw ? String(apiKeyRaw).trim() : '';
-  if (!apiKey) { res.status(503).json({ error: '尚未設定 API key（請於 Vercel 環境變數加入 AI_API_KEY 後重新部署）' }); return; }
-  const base = (process.env.AI_API_BASE || 'https://api.deepseek.com').replace(/\/$/, '');
-
   let payload = req.body;
   if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch { payload = null; } }
   const { task, theme, custom, context, palace, symbols, chart, find, compare, ask, question, followups, system, door, bazhai, star24, chatStyle, chatDetail, indoor } = payload || {};
 
-  // 模型選擇：前端可選 flash（快速）/ pro（深度），白名單驗證，預設 flash
-  const ALLOWED_MODELS = new Set(['deepseek-v4-flash', 'deepseek-v4-pro']);
-  const reqModel = payload && payload.model;
-  const model = (reqModel && ALLOWED_MODELS.has(reqModel)) ? reqModel : (process.env.AI_MODEL || 'deepseek-v4-flash');
+  const allowed = new Set(['deepseek-v4-flash', 'deepseek-v4-pro', ASTRA]);
+  const model = allowed.has(payload?.model) ? payload.model : (process.env.AI_MODEL || 'deepseek-v4-flash');
+  const astra = model === ASTRA;
+  if (astra) {
+    if (!authorizeAstra(req, res)) return;
+    if (task === 'unlockAstra') return res.status(200).json({ unlocked: true });
+    if (task === 'readFloorplan') return res.status(400).json({ error: '請用快速或深度讀取平面圖，再切換至最強推理分析。' });
+  }
+  const apiKeyRaw = process.env.AI_API_KEY || process.env.DEEPSEEK_API_KEY || process.env.Qimen;
+  const apiKey = apiKeyRaw ? String(apiKeyRaw).trim() : '';
+  if (!astra && !apiKey) { res.status(503).json({ error: '尚未設定 API key（請於 Vercel 環境變數加入 AI_API_KEY 後重新部署）' }); return; }
+  const base = (process.env.AI_API_BASE || 'https://api.deepseek.com').replace(/\/$/, '');
 
   // AI 讀平面圖（vision）：獨立路徑（圖像訊息＋JSON 回應）。需要 vision-capable 模型（AI_VISION_MODEL 可另設）。
   if (task === 'readFloorplan') {
@@ -682,25 +686,30 @@ export default async function handler(req, res) {
   }
 
   try {
-    const body = {
-      model,
-      messages,
-      temperature: isClassify ? 0.2 : isTranslate ? 0.3 : 0.8,
-      max_tokens: isClassify ? 200 : 1800,
-      thinking: { type: 'disabled' },
-    };
-    if (isClassify) body.response_format = { type: 'json_object' }; // DeepSeek JSON 模式
-    const r = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify(body),
-    });
-    if (!r.ok) { const txt = await r.text(); res.status(502).json({ error: `AI 服務回應錯誤（${r.status}）`, detail: txt.slice(0, 300) }); return; }
-    const data = await r.json();
-    const msg = data && data.choices && data.choices[0] && data.choices[0].message;
-    const text = ((msg && msg.content) || '').trim();
-    const u = data && data.usage;
-    const usage = u ? { pt: u.prompt_tokens || 0, ct: u.completion_tokens || 0 } : null;
+    let text, usage;
+    if (astra) {
+      ({ text, usage } = await askAstra(messages, isClassify || isTranslate));
+    } else {
+      const body = {
+        model,
+        messages,
+        temperature: isClassify ? 0.2 : isTranslate ? 0.3 : 0.8,
+        max_tokens: isClassify ? 200 : 1800,
+        thinking: { type: 'disabled' },
+      };
+      if (isClassify) body.response_format = { type: 'json_object' }; // DeepSeek JSON 模式
+      const r = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) { const txt = await r.text(); res.status(502).json({ error: `AI 服務回應錯誤（${r.status}）`, detail: txt.slice(0, 300) }); return; }
+      const data = await r.json();
+      const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+      text = ((msg && msg.content) || '').trim();
+      const u = data && data.usage;
+      usage = u ? { pt: u.prompt_tokens || 0, ct: u.completion_tokens || 0 } : null;
+    }
     if (isClassify) {
       // 寬容解析 JSON（容許代碼框包裹），失敗則回退預設分類
       let parsed = null;
@@ -719,6 +728,7 @@ export default async function handler(req, res) {
     }
     res.status(200).json({ text: text || '（AI 未回傳內容）', model, usage });
   } catch (e) {
+    if (astra) return res.status(502).json({ error: 'DeepClub 未能完成分析，請檢查 API 金鑰、額度或稍後再試。' });
     res.status(500).json({ error: 'AI 呼叫失敗', detail: String(e && e.message || e) });
   }
 }

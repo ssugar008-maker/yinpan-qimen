@@ -7,7 +7,7 @@ import QChat from './qchat/QChat.jsx';
 import FengshuiChatTab from './fengshui/FengshuiChatTab.jsx';
 import { DOOR_INFO, STAR_INFO, GOD_INFO, STEM_INFO, PALACE_INFO, WUXING_SHENG, WUXING_KE } from './qimen/symbols.js';
 import { useCloudStore } from './cloud.js';
-import { aiInterpret, AI_MODELS, getAiModelId, setAiModelId, getUsage } from './ai.js';
+import { aiInterpret, ASTRA, unlockAstra, AI_MODELS, getAiModelId, setAiModelId, getUsage } from './ai.js';
 import FollowUpChat from './FollowUp.jsx';
 import AiText from './AiText.jsx';
 import ExportDialog from './ExportDialog.jsx';
@@ -703,18 +703,52 @@ function AskPanel({ result, chartKey, shiZhuPalace, shiGanPalace, querent }) {
   );
 }
 
-// AI 模型切換（快速 flash / 深度 pro），存 localStorage，各 AI 呼叫即時讀取
 function ModelToggle() {
   const [m, setM] = useState(getAiModelId);
-  const pick = (id) => { setAiModelId(id); setM(id); };
-  return (
-    <div className="model-toggle" title="AI 模型：快速＝Flash（快而省）；深度＝Pro（更強更準，費用較高）">
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  function pick(id) {
+    setError('');
+    setEditing(id === ASTRA && m !== ASTRA);
+    if (id !== ASTRA) { setAiModelId(id); setM(id); }
+  }
+  async function submit(event) {
+    event.preventDefault();
+    const field = event.currentTarget.elements.pin;
+    setBusy(true);
+    setError('');
+    try {
+      await unlockAstra(field.value);
+      setM(ASTRA);
+      setEditing(false);
+    } catch (err) {
+      field.value = '';
+      setError(err.message || '未能解鎖');
+    } finally { setBusy(false); }
+  }
+  return <>
+    <div className="model-toggle">
       <span className="model-toggle-label">AI 模型</span>
-      {AI_MODELS.map((x) => (
-        <button key={x.id} type="button" className={`model-opt${m === x.id ? ' active' : ''}`} onClick={() => pick(x.id)} title={x.id}>{x.label}</button>
+      {AI_MODELS.map(x => (
+        <button key={x.id} type="button" disabled={busy} aria-pressed={m === x.id}
+          className={`model-opt${m === x.id ? ' active' : ''}`} onClick={() => pick(x.id)} title={x.id}>
+          {x.id === ASTRA && (m === ASTRA ? '🔓 ' : '🔒 ')}{x.label}
+        </button>
       ))}
     </div>
-  );
+    {editing && <form className="astra-lock" onSubmit={submit}>
+      <label>Astra 6.3 <input autoFocus name="pin" type="password" aria-label="最強推理數字密碼"
+        inputMode="numeric" autoComplete="off" required pattern="[0-9]{4,12}" maxLength={12}
+        placeholder="4–12 位數字密碼" readOnly={busy} onInput={e => { e.target.value = e.target.value.replace(/[^0-9]/g, ''); }} /></label>
+      <button className="model-opt active" disabled={busy}>{busy ? '驗證中…' : '解鎖'}</button>
+      <button className="model-opt" disabled={busy} type="button" onClick={() => setEditing(false)}>取消</button>
+      {error && <span role="alert">{error}</span>}
+    </form>}
+    {m === ASTRA && <div className="astra-lock">Astra 6.3 · 分析資料將傳送至 DeepClub
+      <button className="model-opt" onClick={() => pick('deepseek-v4-flash')}>上鎖並切回快速</button>
+    </div>}
+  </>;
 }
 
 // AI 用量徽章：本月呼叫次數與 token 數（本機累計）＋ API 帳戶餘額進度條（/api/usage 查 DeepSeek 餘額）
@@ -770,7 +804,7 @@ function UsageBadge() {
   const calls = entries.reduce((s, e) => s + e.calls, 0);
   if (!calls && !(bal && bal.supported)) return null;
   const tok = (n) => (n >= 10000 ? `${(n / 10000).toFixed(1)}萬` : `${n}`);
-  const tip = entries.map((e) => `${e.label}：${e.calls} 次，輸入 ${tok(e.pt)} / 輸出 ${tok(e.ct)} tokens`).join('\n') + '\n（本機統計僅供參考，費用以 DeepSeek 官方帳單為準）';
+  const tip = entries.map((e) => `${e.label}：${e.calls} 次，輸入 ${tok(e.pt)} / 輸出 ${tok(e.ct)} tokens`).join('\n') + '\n（本機統計僅供參考，費用以各服務商帳單為準）';
 
   // 餘額進度條：參考總額取本機設定；首次或充值後（餘額高於參考）自動抬高為目前餘額
   let balRow = null;
@@ -796,7 +830,7 @@ function UsageBadge() {
         onKeyDown={(e) => { if (e.key === 'Enter') editRef(); }}
         title={`API 帳戶餘額：剩餘 ${sym}${bal.total.toFixed(2)}（充值 ${sym}${bal.toppedUp.toFixed(2)}＋贈送 ${sym}${bal.granted.toFixed(2)}）\n進度條＝剩餘 ÷ 充值總額 ${sym}${ref.toFixed(2)}${low ? '\n⚠ 餘額偏低，該充值了' : ''}\n（點按可修改充值總額）`}
       >
-        <span className="usage-bal-label">API 餘額 {sym}{bal.total.toFixed(2)}</span>
+        <span className="usage-bal-label">DeepSeek 餘額 {sym}{bal.total.toFixed(2)}</span>
         <span className="usage-bar"><span className="usage-bar-fill" style={{ width: `${pct}%`, background: low ? '#dc2626' : mid ? '#d97706' : '#7c5cbf' }} /></span>
         <span className="usage-bal-ref">/ {sym}{ref.toFixed(2)}</span>
       </div>
